@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   Bell,
+  BellOff,
   BellRing,
   Calendar,
   CalendarOff,
@@ -11,10 +12,11 @@ import {
   Trophy,
   Users
 } from 'lucide-react'
-import type { NextMatchData, PlayerLineup, TeamLineup } from '../types/football'
+import type { AppSettings, NextMatchData, PlayerLineup, TeamLineup } from '../types/football'
 
 interface NextMatchTabProps {
   match: NextMatchData | null
+  settings: AppSettings
   onSendTestNotification: () => Promise<void>
 }
 
@@ -108,6 +110,7 @@ function LineupCard({
 
 export function NextMatchTab({
   match,
+  settings,
   onSendTestNotification
 }: NextMatchTabProps): React.JSX.Element {
   const [isSending, setIsSending] = useState(false)
@@ -188,12 +191,25 @@ export function NextMatchTab({
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3">
           <div className="flex items-center gap-2.5 text-xs text-slate-300">
-            <BellRing className="h-4 w-4 shrink-0 text-[#EDBB00]" />
-            <span>
-              Сповіщення у Windows заплановано за{' '}
-              <strong className="font-semibold text-white">{match.reminderMinutesBefore} хв</strong>{' '}
-              до початку
-            </span>
+            {settings.notifyBeforeMatch ? (
+              <>
+                <BellRing className="h-4 w-4 shrink-0 text-[#EDBB00]" />
+                <span>
+                  Сповіщення у Windows заплановано за{' '}
+                  <strong className="font-semibold text-white">
+                    {settings.reminderMinutesBefore} хв
+                  </strong>{' '}
+                  до початку
+                </span>
+              </>
+            ) : (
+              <>
+                <BellOff className="h-4 w-4 shrink-0 text-slate-500" />
+                <span className="text-slate-400">
+                  Сповіщення перед матчем вимкнено у налаштуваннях
+                </span>
+              </>
+            )}
           </div>
 
           <button

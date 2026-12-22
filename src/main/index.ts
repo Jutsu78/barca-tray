@@ -2,13 +2,19 @@ import { app, shell, BrowserWindow, ipcMain, Tray, Menu, Notification, nativeIma
 
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
-import icon from '../../resources/icon.png?asset'
+import iconPng from '../../resources/icon.png?asset'
+import iconIco from '../../resources/icon.ico?asset'
+import type { AppSettings, SettingsPayload, TabId } from '../shared/football'
 import { getDashboardData } from './services/footballService'
+import { startScheduler, stopScheduler, triggerSchedulerCheck } from './services/schedulerService'
+import { getSettings, updateSettings } from './services/settingsService'
 
 // Keep global references to prevent GC from removing the tray icon
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let isQuitting = false
+
+const windowIconPath = process.platform === 'win32' ? iconIco : iconPng
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock()
 
@@ -29,24 +35,27 @@ function showMainWindow(): void {
   mainWindow.focus()
 }
 
-function sendWindowsNotification(title: string, body: string): void {
+function sendWindowsNotification(title: string, body: string, targetTab?: TabId): void {
   if (!Notification.isSupported()) return
 
   const notification = new Notification({
     title,
     body,
-    icon: nativeImage.createFromPath(icon)
+    icon: nativeImage.createFromPath(iconPng)
   })
 
   notification.on('click', () => {
     showMainWindow()
+    if (targetTab && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('app:navigate-tab', targetTab)
+    }
   })
 
   notification.show()
 }
 
 function createTray(): void {
-  const trayIcon = nativeImage.createFromPath(icon).resize({ width: 16, height: 16 })
+  const trayIcon = nativeImage.createFromPath(iconPng).resize({ width: 16, height: 16 })
   tray = new Tray(trayIcon)
   tray.setToolTip('Barca Tray')
 
@@ -60,7 +69,8 @@ function createTray(): void {
       click: () =>
         sendWindowsNotification(
           'Барселона — Реал Мадрид',
-          'Матч розпочнеться через 60 хвилин. Стартові склади вже доступні!'
+          'Матч розпочнеться через 60 хвилин. Стартові склади вже доступні!',
+          'next-match'
         )
     },
     { type: 'separator' },
@@ -93,12 +103,17 @@ function createWindow(): void {
     minHeight: 540,
     show: false,
     autoHideMenuBar: true,
-    icon: nativeImage.createFromPath(icon),
+    icon: windowIconPath,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false
     }
   })
+
+  // Explicitly assign native .ico on Windows so the taskbar uses multi-res icon entries
+  if (process.platform === 'win32') {
+    mainWindow.setIcon(windowIconPath)
+  }
 
   mainWindow.on('ready-to-show', () => {
     mainWindow?.show()
@@ -135,15 +150,41 @@ app.whenReady().then(() => {
   ipcMain.handle('notifications:send-test', () => {
     sendWindowsNotification(
       'Barca Tray • Нагадування про матч',
-      'FC Barcelona грає вже скоро. Натисни, щоб переглянути склади та прогноз.'
+      'ФК Барселона грає вже скоро. Натисни, щоб переглянути склади та прогноз.',
+      'next-match'
     )
   })
 
   ipcMain.handle('football:get-data', () => getDashboardData(false))
   ipcMain.handle('football:refresh-data', () => getDashboardData(true))
 
+  ipcMain.handle('settings:get', async (): Promise<SettingsPayload> => {
+    const settings = await getSettings()
+    return { settings, isPackaged: app.isPackaged }
+  })
+
+  ipcMain.handle(
+    'settings:update',
+    async (_, partial: Partial<AppSettings>): Promise<SettingsPayload> => {
+      const settings = await updateSettings(partial)
+      triggerSchedulerCheck()
+      return { settings, isPackaged: app.isPackaged }
+    }
+  )
+
   createWindow()
   createTray()
+
+  startScheduler({
+    onNotify: (title, body, targetTab) => {
+      sendWindowsNotification(title, body, targetTab)
+    },
+    onDataUpdated: (data) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('football:data-updated', data)
+      }
+    }
+  })
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -156,6 +197,7 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   isQuitting = true
+  stopScheduler()
 })
 
 app.on('window-all-closed', () => {

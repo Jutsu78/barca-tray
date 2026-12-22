@@ -1,6 +1,20 @@
-export type TabId = 'next-match' | 'injuries' | 'last-match'
+export type TabId = 'next-match' | 'injuries' | 'last-match' | 'settings'
 
 export type DataSourceStatus = 'live' | 'cached' | 'error'
+
+export type ReminderLeadMinutes = 15 | 30 | 60 | 120
+
+export interface AppSettings {
+  notifyBeforeMatch: boolean
+  reminderMinutesBefore: ReminderLeadMinutes
+  notifyAfterMatch: boolean
+  launchAtStartup: boolean
+}
+
+export interface SettingsPayload {
+  settings: AppSettings
+  isPackaged: boolean
+}
 
 export interface PlayerLineup {
   number: number
@@ -23,6 +37,7 @@ export interface MatchPrediction {
 }
 
 export interface NextMatchData {
+  id: string
   competition: string
   stadium: string
   kickoffIso: string
@@ -52,6 +67,33 @@ export interface MatchEvent {
   assist?: string
 }
 
+export type TimelineEventType =
+  | 'goal'
+  | 'penalty_goal'
+  | 'own_goal'
+  | 'substitution'
+  | 'yellow_card'
+  | 'red_card'
+  | 'second_yellow'
+
+export interface TimelineEvent {
+  id: string
+  minute: string
+  sortMinute: number
+  type: TimelineEventType
+  team: 'barca' | 'opponent'
+  teamName: string
+  scoreAfter?: string
+  player?: string
+  playerMeta?: string
+  assist?: string
+  playerIn?: string
+  playerInMeta?: string
+  playerOut?: string
+  playerOutMeta?: string
+  detail?: string
+}
+
 export interface MatchStat {
   label: string
   barca: number
@@ -60,8 +102,10 @@ export interface MatchStat {
 }
 
 export interface LastMatchData {
+  id: string
   competition: string
   date: string
+  dateIso?: string
   homeTeam: string
   awayTeam: string
   homeScore: number
@@ -70,6 +114,7 @@ export interface LastMatchData {
   recap: string
   mvp: string
   events: MatchEvent[]
+  timeline: TimelineEvent[]
   stats: MatchStat[]
 }
 

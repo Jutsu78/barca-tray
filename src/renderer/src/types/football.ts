@@ -1,4 +1,5 @@
 export type {
+  AppSettings,
   DashboardData,
   DataSourceStatus,
   InjuredPlayer,
@@ -8,6 +9,10 @@ export type {
   MatchStat,
   NextMatchData,
   PlayerLineup,
+  ReminderLeadMinutes,
+  SettingsPayload,
   TabId,
-  TeamLineup
+  TeamLineup,
+  TimelineEvent,
+  TimelineEventType
 } from '../../../shared/football'

@@ -1,9 +1,18 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, CalendarClock, HeartPulse, Loader2, RefreshCw, Trophy } from 'lucide-react'
+import {
+  AlertTriangle,
+  CalendarClock,
+  HeartPulse,
+  Loader2,
+  RefreshCw,
+  Settings,
+  Trophy
+} from 'lucide-react'
 import { InjuriesTab } from './components/InjuriesTab'
 import { LastMatchTab } from './components/LastMatchTab'
 import { NextMatchTab } from './components/NextMatchTab'
-import type { DashboardData, TabId } from './types/football'
+import { SettingsTab } from './components/SettingsTab'
+import type { AppSettings, DashboardData, TabId } from './types/football'
 
 interface NavItem {
   id: TabId
@@ -14,8 +23,16 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { id: 'next-match', label: 'Наступний матч', icon: CalendarClock },
   { id: 'injuries', label: 'Травми', icon: HeartPulse },
-  { id: 'last-match', label: 'Останній матч', icon: Trophy }
+  { id: 'last-match', label: 'Останній матч', icon: Trophy },
+  { id: 'settings', label: 'Налаштування', icon: Settings }
 ]
+
+const DEFAULT_SETTINGS: AppSettings = {
+  notifyBeforeMatch: true,
+  reminderMinutesBefore: 60,
+  notifyAfterMatch: true,
+  launchAtStartup: false
+}
 
 function getStatusIndicator(
   data: DashboardData | null,
@@ -51,6 +68,8 @@ function formatUpdatedTime(iso: string | null): string | null {
 function App(): React.JSX.Element {
   const [activeTab, setActiveTab] = useState<TabId>('next-match')
   const [data, setData] = useState<DashboardData | null>(null)
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
+  const [isPackaged, setIsPackaged] = useState(false)
   const [isInitialLoading, setIsInitialLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [ipcError, setIpcError] = useState<string | null>(null)
@@ -60,9 +79,14 @@ function App(): React.JSX.Element {
 
     const loadInitial = async (): Promise<void> => {
       try {
-        const result = await window.api.getFootballData()
+        const [footballResult, settingsResult] = await Promise.all([
+          window.api.getFootballData(),
+          window.api.getSettings()
+        ])
         if (!active) return
-        setData(result)
+        setData(footballResult)
+        setSettings(settingsResult.settings)
+        setIsPackaged(settingsResult.isPackaged)
         setIpcError(null)
       } catch {
         if (!active) return
@@ -78,6 +102,20 @@ function App(): React.JSX.Element {
     }
   }, [])
 
+  useEffect(() => {
+    const unsubscribeNav = window.api.onNavigateTab((tab) => {
+      setActiveTab(tab)
+    })
+    const unsubscribeData = window.api.onDataUpdated((freshData) => {
+      setData(freshData)
+    })
+
+    return () => {
+      unsubscribeNav()
+      unsubscribeData()
+    }
+  }, [])
+
   const handleRefresh = async (): Promise<void> => {
     setIsRefreshing(true)
     try {
@@ -88,6 +126,17 @@ function App(): React.JSX.Element {
       setIpcError('Не вдалося оновити дані. Спробуйте ще раз.')
     } finally {
       setIsRefreshing(false)
+    }
+  }
+
+  const handleUpdateSettings = async (partial: Partial<AppSettings>): Promise<void> => {
+    setSettings((prev) => ({ ...prev, ...partial }))
+    try {
+      const payload = await window.api.updateSettings(partial)
+      setSettings(payload.settings)
+      setIsPackaged(payload.isPackaged)
+    } catch {
+      setIpcError('Не вдалося зберегти налаштування.')
     }
   }
 
@@ -178,7 +227,7 @@ function App(): React.JSX.Element {
       </aside>
 
       <main className="flex-1 overflow-y-auto p-6">
-        {warningMessages.length > 0 && (
+        {warningMessages.length > 0 && activeTab !== 'settings' && (
           <div className="mx-auto mb-4 flex max-w-5xl items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
             <div className="space-y-0.5">
@@ -189,7 +238,7 @@ function App(): React.JSX.Element {
           </div>
         )}
 
-        {isInitialLoading && !data ? (
+        {isInitialLoading && !data && activeTab !== 'settings' ? (
           <div className="mx-auto flex h-full max-w-5xl flex-col items-center justify-center gap-3 text-center">
             <Loader2 className="h-8 w-8 animate-spin text-[#EDBB00]" />
             <div>
@@ -204,6 +253,7 @@ function App(): React.JSX.Element {
             {activeTab === 'next-match' && (
               <NextMatchTab
                 match={data?.nextMatch ?? null}
+                settings={settings}
                 onSendTestNotification={handleSendTestNotification}
               />
             )}
@@ -214,6 +264,14 @@ function App(): React.JSX.Element {
               />
             )}
             {activeTab === 'last-match' && <LastMatchTab match={data?.lastMatch ?? null} />}
+            {activeTab === 'settings' && (
+              <SettingsTab
+                settings={settings}
+                isPackaged={isPackaged}
+                onUpdateSettings={handleUpdateSettings}
+                onSendTestNotification={handleSendTestNotification}
+              />
+            )}
           </>
         )}
       </main>

@@ -5,7 +5,9 @@ import type {
   MatchStat,
   NextMatchData,
   PlayerLineup,
-  TeamLineup
+  TeamLineup,
+  TimelineEvent,
+  TimelineEventType
 } from '../../shared/football'
 
 const BARCA_TEAM_ID = '83'
@@ -80,6 +82,7 @@ interface EspnScheduleResponse {
 }
 
 interface EspnAthleteRef {
+  id?: string
   displayName?: string
   shortName?: string
 }
@@ -112,6 +115,7 @@ interface EspnParticipant {
 }
 
 interface EspnKeyEvent {
+  id?: string
   scoringPlay?: boolean
   type?: {
     text?: string
@@ -181,6 +185,11 @@ interface EspnSummaryResponse {
   lastFiveGames?: EspnLastFiveTeam[]
 }
 
+interface RosterMetaLookup {
+  byId: Map<string, string>
+  byName: Map<string, string>
+}
+
 export interface EspnFetchResult {
   nextMatch: NextMatchData | null
   lastMatch: LastMatchData | null
@@ -241,6 +250,13 @@ const POSITION_ORDER: Record<PlayerLineup['position'], number> = {
   DEF: 1,
   MID: 2,
   FWD: 3
+}
+
+const POSITION_UK_LABELS: Record<PlayerLineup['position'], string> = {
+  GK: 'Воротар',
+  DEF: 'Захисник',
+  MID: 'Півзахисник',
+  FWD: 'Нападник'
 }
 
 async function fetchJson<T>(url: string): Promise<T> {
@@ -350,31 +366,69 @@ function parseTeamLineup(entry: EspnRosterEntry | undefined, fallbackTeamName: s
   const formation = entry?.formation?.trim() || '—'
   const starters = (entry?.roster ?? []).filter((p) => p.starter === true)
 
-  const sortedStarters = [...starters].sort((a, b) => {
-    const placeA = Number.parseInt(a.formationPlace ?? '', 10)
-    const placeB = Number.parseInt(b.formationPlace ?? '', 10)
-    if (!Number.isNaN(placeA) && !Number.isNaN(placeB)) {
-      return placeA - placeB
-    }
-    const posA = POSITION_ORDER[mapEspnPosition(a.position?.abbreviation, a.position?.name)]
-    const posB = POSITION_ORDER[mapEspnPosition(b.position?.abbreviation, b.position?.name)]
-    return posA - posB
-  })
-
-  const players: PlayerLineup[] = sortedStarters.map((player) => {
-    const jersey = Number.parseInt(player.jersey ?? '', 10)
-    return {
-      number: Number.isNaN(jersey) ? 0 : jersey,
-      name: player.athlete?.displayName ?? player.athlete?.shortName ?? 'Гравець',
-      position: mapEspnPosition(player.position?.abbreviation, player.position?.name)
-    }
-  })
+  const players: PlayerLineup[] = starters
+    .map((player) => {
+      const jersey = Number.parseInt(player.jersey ?? '', 10)
+      return {
+        number: Number.isNaN(jersey) ? 0 : jersey,
+        name: player.athlete?.displayName ?? player.athlete?.shortName ?? 'Гравець',
+        position: mapEspnPosition(player.position?.abbreviation, player.position?.name)
+      }
+    })
+    .sort((a, b) => {
+      const posDiff = POSITION_ORDER[a.position] - POSITION_ORDER[b.position]
+      if (posDiff !== 0) return posDiff
+      return a.number - b.number
+    })
 
   return {
     teamName,
     formation,
     players
   }
+}
+
+function buildRosterMetaLookup(rosters?: EspnRosterEntry[]): RosterMetaLookup {
+  const byId = new Map<string, string>()
+  const byName = new Map<string, string>()
+
+  for (const entry of rosters ?? []) {
+    for (const player of entry.roster ?? []) {
+      const abbr = (player.position?.abbreviation ?? '').toUpperCase()
+      const posName = (player.position?.name ?? '').toLowerCase()
+      const isSub = abbr === 'SUB' || posName === 'substitute'
+      const roleLabel = isSub
+        ? 'Запасний'
+        : POSITION_UK_LABELS[mapEspnPosition(player.position?.abbreviation, player.position?.name)]
+
+      const jersey = player.jersey?.trim()
+      const meta = jersey ? `${roleLabel} • #${jersey}` : roleLabel
+
+      if (player.athlete?.id) {
+        byId.set(player.athlete.id, meta)
+      }
+      if (player.athlete?.displayName) {
+        byName.set(player.athlete.displayName.toLowerCase(), meta)
+      }
+    }
+  }
+
+  return { byId, byName }
+}
+
+function lookupPlayerMeta(
+  athlete: EspnAthleteRef | undefined,
+  lookup: RosterMetaLookup
+): string | undefined {
+  if (!athlete) return undefined
+  if (athlete.id && lookup.byId.has(athlete.id)) {
+    return lookup.byId.get(athlete.id)
+  }
+  const nameKey = athlete.displayName?.toLowerCase()
+  if (nameKey && lookup.byName.has(nameKey)) {
+    return lookup.byName.get(nameKey)
+  }
+  return undefined
 }
 
 function parseClockMinute(clock?: EspnClock): number {
@@ -387,6 +441,25 @@ function parseClockMinute(clock?: EspnClock): number {
     return Math.max(1, Math.ceil(clock.value / 60))
   }
   return 0
+}
+
+function parseTimelineClock(clock?: EspnClock): { display: string; sortMinute: number } {
+  const raw = (clock?.displayValue ?? '').trim()
+  const stoppageMatch = raw.match(/(\d+)'?\+(\d+)/)
+  if (stoppageMatch) {
+    const base = Number.parseInt(stoppageMatch[1], 10)
+    const extra = Number.parseInt(stoppageMatch[2], 10)
+    return {
+      display: `${base}+${extra}'`,
+      sortMinute: base + extra / 100
+    }
+  }
+
+  const baseMinute = parseClockMinute(clock)
+  return {
+    display: baseMinute > 0 ? `${baseMinute}'` : raw || "0'",
+    sortMinute: baseMinute
+  }
 }
 
 function extractGoalEvents(summary: EspnSummaryResponse): MatchEvent[] {
@@ -455,6 +528,154 @@ function extractGoalEvents(summary: EspnSummaryResponse): MatchEvent[] {
   }
 
   return events
+}
+
+function classifyKeyEvent(ev: EspnKeyEvent): { type: TimelineEventType; detail?: string } | null {
+  const typeSlug = (ev.type?.type ?? '').toLowerCase()
+  const typeText = (ev.type?.text ?? '').toLowerCase()
+
+  if (ev.scoringPlay === true) {
+    if (typeSlug.includes('own-goal') || typeText.includes('own goal')) {
+      return { type: 'own_goal', detail: 'Автогол' }
+    }
+    if (typeSlug.includes('penalty') || typeText.includes('penalty')) {
+      return { type: 'penalty_goal', detail: 'Пенальті' }
+    }
+    if (typeSlug.includes('free-kick') || typeText.includes('free-kick')) {
+      return { type: 'goal', detail: 'Штрафний удар' }
+    }
+    return { type: 'goal' }
+  }
+
+  if (typeSlug === 'substitution' || typeText === 'substitution') {
+    return { type: 'substitution' }
+  }
+
+  if (
+    typeSlug.includes('second-yellow') ||
+    typeSlug.includes('2nd-yellow') ||
+    typeText.includes('2nd yellow') ||
+    typeText.includes('second yellow')
+  ) {
+    return { type: 'second_yellow' }
+  }
+
+  if (typeSlug === 'red-card' || typeText === 'red card') {
+    return { type: 'red_card' }
+  }
+
+  if (typeSlug === 'yellow-card' || typeText === 'yellow card') {
+    return { type: 'yellow_card' }
+  }
+
+  return null
+}
+
+function extractTimelineEvents(
+  summary: EspnSummaryResponse,
+  homeTeamId: string | undefined,
+  homeTeamName: string,
+  awayTeamName: string
+): TimelineEvent[] {
+  const lookup = buildRosterMetaLookup(summary.rosters)
+  const rawEvents = summary.keyEvents ?? []
+
+  interface IndexedTimelineEvent {
+    order: number
+    event: TimelineEvent
+  }
+
+  const chronological: IndexedTimelineEvent[] = []
+  let runningHome = 0
+  let runningAway = 0
+
+  rawEvents.forEach((ev, index) => {
+    const classified = classifyKeyEvent(ev)
+    if (!classified) return
+
+    const clock = parseTimelineClock(ev.clock)
+    const isHomeEvent = ev.team?.id !== undefined && ev.team.id === homeTeamId
+    const isBarca = ev.team?.id === BARCA_TEAM_ID
+    const teamName = ev.team ? localizeTeamName(ev.team) : isHomeEvent ? homeTeamName : awayTeamName
+    const id = ev.id ?? `ev-${index}-${clock.sortMinute}`
+
+    if (
+      classified.type === 'goal' ||
+      classified.type === 'penalty_goal' ||
+      classified.type === 'own_goal'
+    ) {
+      if (isHomeEvent) runningHome += 1
+      else runningAway += 1
+
+      const scorerAthlete = ev.participants?.[0]?.athlete
+      const assistAthlete = ev.participants?.[1]?.athlete
+      const scorerName = scorerAthlete?.displayName ?? scorerAthlete?.shortName ?? 'Гравець'
+      const assistName = assistAthlete?.displayName ?? assistAthlete?.shortName
+      const assist =
+        classified.type === 'goal' && assistName && assistName !== scorerName
+          ? assistName
+          : undefined
+
+      chronological.push({
+        order: index,
+        event: {
+          id,
+          minute: clock.display,
+          sortMinute: clock.sortMinute,
+          type: classified.type,
+          team: isBarca ? 'barca' : 'opponent',
+          teamName,
+          scoreAfter: `${runningHome} : ${runningAway}`,
+          player: scorerName,
+          playerMeta: lookupPlayerMeta(scorerAthlete, lookup),
+          assist,
+          detail: classified.detail
+        }
+      })
+      return
+    }
+
+    if (classified.type === 'substitution') {
+      const inAthlete = ev.participants?.[0]?.athlete
+      const outAthlete = ev.participants?.[1]?.athlete
+      chronological.push({
+        order: index,
+        event: {
+          id,
+          minute: clock.display,
+          sortMinute: clock.sortMinute,
+          type: 'substitution',
+          team: isBarca ? 'barca' : 'opponent',
+          teamName,
+          playerIn: inAthlete?.displayName ?? inAthlete?.shortName ?? 'Гравець',
+          playerInMeta: lookupPlayerMeta(inAthlete, lookup),
+          playerOut: outAthlete?.displayName ?? outAthlete?.shortName ?? 'Гравець',
+          playerOutMeta: lookupPlayerMeta(outAthlete, lookup)
+        }
+      })
+      return
+    }
+
+    const cardAthlete = ev.participants?.[0]?.athlete
+    chronological.push({
+      order: index,
+      event: {
+        id,
+        minute: clock.display,
+        sortMinute: clock.sortMinute,
+        type: classified.type,
+        team: isBarca ? 'barca' : 'opponent',
+        teamName,
+        player: cardAthlete?.displayName ?? cardAthlete?.shortName ?? 'Гравець',
+        playerMeta: lookupPlayerMeta(cardAthlete, lookup)
+      }
+    })
+  })
+
+  // Sort latest minute first (Google Timeline style) while keeping exact event ordering within the same minute
+  return chronological
+    .sort((a, b) => b.event.sortMinute - a.event.sortMinute || b.order - a.order)
+    .map((item) => item.event)
 }
 
 function getStatNumber(team: EspnBoxscoreTeam | undefined, names: string[]): number | null {
@@ -559,6 +780,14 @@ function determineMvp(events: MatchEvent[]): string {
   return bestPlayer
 }
 
+function formatScorerCount(name: string, count: number): string {
+  if (count === 2) return `${name} (дубль)`
+  if (count === 3) return `${name} (хет-трик)`
+  if (count === 4) return `${name} (покер)`
+  if (count > 4) return `${name} (${count} голів)`
+  return name
+}
+
 function buildLastMatchRecap(params: {
   competition: string
   opponentName: string
@@ -584,19 +813,22 @@ function buildLastMatchRecap(params: {
     firstSentence = `«ФК Барселона» поступилася «${opponentName}» ${venuePhrase} турніру «${competition}» із рахунком ${scoreLabel}.`
   }
 
-  const barcaScorers = Array.from(
-    new Set(
-      events
-        .filter((e) => e.team === 'barca' && e.type === 'goal')
-        .map((e) => e.player.replace(' (пен.)', '').replace(' (а/г)', ''))
-    )
+  const scorerCounts = new Map<string, number>()
+  for (const event of events) {
+    if (event.team !== 'barca' || event.type !== 'goal') continue
+    const cleanName = event.player.replace(' (пен.)', '').replace(' (а/г)', '')
+    scorerCounts.set(cleanName, (scorerCounts.get(cleanName) ?? 0) + 1)
+  }
+
+  const formattedScorers = Array.from(scorerCounts.entries()).map(([name, count]) =>
+    formatScorerCount(name, count)
   )
 
   const sentences: string[] = [firstSentence]
 
-  if (barcaScorers.length > 0) {
+  if (formattedScorers.length > 0) {
     sentences.push(
-      `У складі каталонців результативними ударами відзначилися: ${barcaScorers.join(', ')}.`
+      `У складі каталонців результативними ударами відзначилися: ${formattedScorers.join(', ')}.`
     )
   } else if (barcaScore === 0 && opponentScore === 0) {
     sentences.push('Обидві команди діяли обережно в обороні й не змогли відкрити рахунок.')
@@ -769,6 +1001,7 @@ function buildLastMatchFromSummary(
     .replace(/\s*р\.$/, '')
 
   const events = extractGoalEvents(summary)
+  const timeline = extractTimelineEvents(summary, homeComp?.team?.id, homeTeam, awayTeam)
   const stats = extractMatchStats(summary)
   const mvp = determineMvp(events)
 
@@ -795,8 +1028,10 @@ function buildLastMatchFromSummary(
 
   return {
     lastMatch: {
+      id: event.id ?? comp?.id ?? matchDateIso,
       competition,
       date: dateFormatted,
+      dateIso: matchDateIso,
       homeTeam,
       awayTeam,
       homeScore,
@@ -805,6 +1040,7 @@ function buildLastMatchFromSummary(
       recap,
       mvp,
       events,
+      timeline,
       stats
     },
     barcaLineup
@@ -861,6 +1097,7 @@ function buildNextMatchFromSummary(
   )
 
   return {
+    id: event.id ?? comp?.id ?? kickoffIso,
     competition,
     stadium,
     kickoffIso,

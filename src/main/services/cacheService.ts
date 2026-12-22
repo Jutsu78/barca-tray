@@ -13,6 +13,23 @@ function isValidStatus(value: unknown): value is DataSourceStatus {
   return value === 'live' || value === 'cached' || value === 'error'
 }
 
+function hasCurrentSchema(record: Record<string, unknown>): boolean {
+  if (record.nextMatch !== null && record.nextMatch !== undefined) {
+    if (typeof record.nextMatch !== 'object') return false
+    const nextMatch = record.nextMatch as Record<string, unknown>
+    if (typeof nextMatch.id !== 'string' || !nextMatch.id) return false
+  }
+
+  if (record.lastMatch !== null && record.lastMatch !== undefined) {
+    if (typeof record.lastMatch !== 'object') return false
+    const lastMatch = record.lastMatch as Record<string, unknown>
+    if (typeof lastMatch.id !== 'string' || !lastMatch.id) return false
+    if (!Array.isArray(lastMatch.timeline)) return false
+  }
+
+  return true
+}
+
 function isDashboardData(value: unknown): value is DashboardData {
   if (typeof value !== 'object' || value === null) return false
   const record = value as Record<string, unknown>
@@ -22,7 +39,9 @@ function isDashboardData(value: unknown): value is DashboardData {
 
   if (typeof record.sources !== 'object' || record.sources === null) return false
   const sources = record.sources as Record<string, unknown>
-  return isValidStatus(sources.espn) && isValidStatus(sources.transfermarkt)
+  if (!isValidStatus(sources.espn) || !isValidStatus(sources.transfermarkt)) return false
+
+  return hasCurrentSchema(record)
 }
 
 export async function readDashboardCache(): Promise<DashboardData | null> {
