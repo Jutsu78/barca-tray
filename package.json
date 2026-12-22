@@ -1,10 +1,9 @@
 {
   "name": "barca-tray",
   "version": "1.0.0",
-  "description": "An Electron application with React and TypeScript",
+  "description": "Windows 11 tray app for FC Barcelona matches, injuries, and summaries",
   "main": "./out/main/index.js",
-  "author": "example.com",
-  "homepage": "https://electron-vite.org",
+  "author": "Barca Tray",
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint --cache .",

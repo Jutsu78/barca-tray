@@ -15,6 +15,7 @@ let tray: Tray | null = null
 let isQuitting = false
 
 const windowIconPath = process.platform === 'win32' ? iconIco : iconPng
+const launchedAtStartup = process.argv.includes('--autostart')
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock()
 
@@ -116,7 +117,9 @@ function createWindow(): void {
   }
 
   mainWindow.on('ready-to-show', () => {
-    mainWindow?.show()
+    if (!launchedAtStartup) {
+      mainWindow?.show()
+    }
   })
 
   // Hide to tray instead of quitting when clicking the close button

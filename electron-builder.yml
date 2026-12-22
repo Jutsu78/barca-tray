@@ -1,5 +1,5 @@
-appId: com.electron.app
-productName: temp-app
+appId: com.barcatray.app
+productName: Barca Tray
 directories:
   buildResources: build
 files:
@@ -12,32 +12,31 @@ files:
 asarUnpack:
   - resources/**
 win:
-  executableName: temp-app
+  executableName: Barca Tray
+  icon: build/icon.ico
+  target: nsis
+  artifactName: Barca-Tray-${version}-Setup.${ext}
 nsis:
-  artifactName: ${name}-${version}-setup.${ext}
-  shortcutName: ${productName}
-  uninstallDisplayName: ${productName}
-  createDesktopShortcut: always
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  displayLanguageSelector: true
+  installerLanguages:
+    - uk_UA
+    - en_US
+  createDesktopShortcut: false
+  createStartMenuShortcut: true
+  shortcutName: Barca Tray
+  uninstallDisplayName: Barca Tray
+  runAfterFinish: true
+  include: build/installer.nsh
 mac:
   entitlementsInherit: build/entitlements.mac.plist
-  extendInfo:
-    - NSCameraUsageDescription: Application requests access to the device's camera.
-    - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
-    - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
-    - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
   notarize: false
-dmg:
-  artifactName: ${name}-${version}.${ext}
 linux:
   target:
     - AppImage
-    - snap
     - deb
-  maintainer: electronjs.org
   category: Utility
-appImage:
-  artifactName: ${name}-${version}.${ext}
 npmRebuild: false
-publish:
-  provider: generic
-  url: https://example.com/auto-updates
