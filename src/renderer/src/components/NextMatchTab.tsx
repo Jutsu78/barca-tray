@@ -3,6 +3,7 @@ import {
   Bell,
   BellRing,
   Calendar,
+  CalendarOff,
   CheckCircle2,
   Clock,
   MapPin,
@@ -13,7 +14,7 @@ import {
 import type { NextMatchData, PlayerLineup, TeamLineup } from '../types/football'
 
 interface NextMatchTabProps {
-  match: NextMatchData
+  match: NextMatchData | null
   onSendTestNotification: () => Promise<void>
 }
 
@@ -55,6 +56,8 @@ function LineupCard({
   lineup: TeamLineup
   accentClass: string
 }): React.JSX.Element {
+  const hasPlayers = lineup.players.length > 0
+
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-4">
       <div className="mb-3 flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
@@ -62,34 +65,43 @@ function LineupCard({
           <span className={`h-3 w-1.5 rounded-full ${accentClass}`} />
           <h3 className="text-sm font-semibold text-slate-100">{lineup.teamName}</h3>
         </div>
-        <span className="rounded-md border border-slate-700/80 bg-slate-800/80 px-2 py-0.5 text-xs font-medium text-slate-300">
-          Схема {lineup.formation}
-        </span>
+        {lineup.formation && lineup.formation !== '—' && (
+          <span className="rounded-md border border-slate-700/80 bg-slate-800/80 px-2 py-0.5 text-xs font-medium text-slate-300">
+            Схема {lineup.formation}
+          </span>
+        )}
       </div>
 
-      <ul className="space-y-1.5">
-        {lineup.players.map((player) => {
-          const pos = POSITION_META[player.position]
-          return (
-            <li
-              key={`${lineup.teamName}-${player.number}`}
-              className="flex items-center justify-between rounded-lg bg-slate-800/40 px-2.5 py-1.5 text-xs transition hover:bg-slate-800/70"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-6 shrink-0 text-right font-mono font-semibold text-slate-400">
-                  {player.number}
-                </span>
-                <span className="truncate font-medium text-slate-100">{player.name}</span>
-              </div>
-              <span
-                className={`ml-2 shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide ${pos.className}`}
+      {!hasPlayers ? (
+        <div className="flex min-h-40 flex-col items-center justify-center rounded-xl border border-dashed border-slate-800 bg-slate-950/40 px-4 py-8 text-center">
+          <Users className="mb-2 h-5 w-5 text-slate-500" />
+          <p className="text-xs font-medium text-slate-400">Склад ще не опубліковано</p>
+        </div>
+      ) : (
+        <ul className="space-y-1.5">
+          {lineup.players.map((player) => {
+            const pos = POSITION_META[player.position]
+            return (
+              <li
+                key={`${lineup.teamName}-${player.number}-${player.name}`}
+                className="flex items-center justify-between rounded-lg bg-slate-800/40 px-2.5 py-1.5 text-xs transition hover:bg-slate-800/70"
               >
-                {pos.label}
-              </span>
-            </li>
-          )
-        })}
-      </ul>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="w-6 shrink-0 text-right font-mono font-semibold text-slate-400">
+                    {player.number > 0 ? player.number : '—'}
+                  </span>
+                  <span className="truncate font-medium text-slate-100">{player.name}</span>
+                </div>
+                <span
+                  className={`ml-2 shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide ${pos.className}`}
+                >
+                  {pos.label}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }
@@ -99,6 +111,25 @@ export function NextMatchTab({
   onSendTestNotification
 }: NextMatchTabProps): React.JSX.Element {
   const [isSending, setIsSending] = useState(false)
+
+  if (!match) {
+    return (
+      <div className="mx-auto max-w-4xl">
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-800 bg-slate-900/75 px-6 py-16 text-center">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-slate-700 bg-slate-800/80 text-slate-400">
+            <CalendarOff className="h-6 w-6" />
+          </div>
+          <h2 className="text-base font-semibold text-white">
+            Найближчих запланованих матчів наразі не знайдено
+          </h2>
+          <p className="mt-1 max-w-md text-sm text-slate-400">
+            Щойно розклад «ФК Барселона» оновиться на ESPN, наступний матч з’явиться тут
+            автоматично.
+          </p>
+        </div>
+      </div>
+    )
+  }
 
   const handleTestNotification = async (): Promise<void> => {
     setIsSending(true)

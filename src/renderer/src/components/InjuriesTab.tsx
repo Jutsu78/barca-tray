@@ -1,8 +1,9 @@
-import { CalendarClock, HeartPulse, ShieldCheck, Stethoscope } from 'lucide-react'
-import type { InjuredPlayer } from '../types/football'
+import { AlertTriangle, CalendarClock, HeartPulse, ShieldCheck, Stethoscope } from 'lucide-react'
+import type { DataSourceStatus, InjuredPlayer } from '../types/football'
 
 interface InjuriesTabProps {
   injuries: InjuredPlayer[]
+  sourceStatus: DataSourceStatus
 }
 
 function formatInjuredCount(count: number): string {
@@ -17,7 +18,9 @@ function formatInjuredCount(count: number): string {
   return `${count} гравців`
 }
 
-export function InjuriesTab({ injuries }: InjuriesTabProps): React.JSX.Element {
+export function InjuriesTab({ injuries, sourceStatus }: InjuriesTabProps): React.JSX.Element {
+  const isErrorEmpty = sourceStatus === 'error' && injuries.length === 0
+
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -33,12 +36,27 @@ export function InjuriesTab({ injuries }: InjuriesTabProps): React.JSX.Element {
           </div>
         </div>
 
-        <span className="inline-flex items-center rounded-full border border-slate-700 bg-slate-800/80 px-3 py-1 text-xs font-semibold text-slate-200">
-          {formatInjuredCount(injuries.length)}
-        </span>
+        {!isErrorEmpty && (
+          <span className="inline-flex items-center rounded-full border border-slate-700 bg-slate-800/80 px-3 py-1 text-xs font-semibold text-slate-200">
+            {formatInjuredCount(injuries.length)}
+          </span>
+        )}
       </header>
 
-      {injuries.length === 0 ? (
+      {isErrorEmpty ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-500/30 bg-slate-900/75 px-6 py-14 text-center">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-rose-500/30 bg-rose-500/15 text-rose-300">
+            <AlertTriangle className="h-6 w-6" />
+          </div>
+          <h3 className="text-base font-semibold text-white">
+            Не вдалося завантажити дані про травмованих
+          </h3>
+          <p className="mt-1 max-w-md text-sm text-slate-400">
+            Джерело Transfermarkt тимчасово недоступне, а локальний кеш порожній. Спробуйте
+            натиснути «Оновити дані» трохи пізніше.
+          </p>
+        </div>
+      ) : injuries.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-800 bg-slate-900/75 px-6 py-14 text-center">
           <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/15 text-emerald-300">
             <ShieldCheck className="h-6 w-6" />

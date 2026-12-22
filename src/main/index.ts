@@ -3,6 +3,7 @@ import { app, shell, BrowserWindow, ipcMain, Tray, Menu, Notification, nativeIma
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { getDashboardData } from './services/footballService'
 
 // Keep global references to prevent GC from removing the tray icon
 let mainWindow: BrowserWindow | null = null
@@ -137,6 +138,9 @@ app.whenReady().then(() => {
       'FC Barcelona грає вже скоро. Натисни, щоб переглянути склади та прогноз.'
     )
   })
+
+  ipcMain.handle('football:get-data', () => getDashboardData(false))
+  ipcMain.handle('football:refresh-data', () => getDashboardData(true))
 
   createWindow()
   createTray()

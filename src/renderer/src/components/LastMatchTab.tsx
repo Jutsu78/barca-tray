@@ -2,7 +2,7 @@ import { Award, BarChart3, Calendar, CircleDot, FileText, Trophy } from 'lucide-
 import type { LastMatchData, MatchEvent } from '../types/football'
 
 interface LastMatchTabProps {
-  match: LastMatchData
+  match: LastMatchData | null
 }
 
 function EventIndicator({ event }: { event: MatchEvent }): React.JSX.Element {
@@ -20,6 +20,24 @@ function EventIndicator({ event }: { event: MatchEvent }): React.JSX.Element {
 }
 
 export function LastMatchTab({ match }: LastMatchTabProps): React.JSX.Element {
+  if (!match) {
+    return (
+      <div className="mx-auto max-w-4xl">
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-800 bg-slate-900/75 px-6 py-16 text-center">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-slate-700 bg-slate-800/80 text-slate-400">
+            <Trophy className="h-6 w-6" />
+          </div>
+          <h2 className="text-base font-semibold text-white">
+            Дані про останній завершений матч відсутні
+          </h2>
+          <p className="mt-1 max-w-md text-sm text-slate-400">
+            Спробуйте оновити дані, щоб завантажити підсумки останнього поєдинку «ФК Барселона».
+          </p>
+        </div>
+      </div>
+    )
+  }
+
   const barcaName = match.isBarcaHome ? match.homeTeam : match.awayTeam
   const opponentName = match.isBarcaHome ? match.awayTeam : match.homeTeam
 
@@ -93,44 +111,52 @@ export function LastMatchTab({ match }: LastMatchTabProps): React.JSX.Element {
             <h3 className="text-base font-semibold text-white">Голи та асисти</h3>
           </div>
 
-          <ol className="space-y-2.5">
-            {match.events.map((event, index) => {
-              const isBarca = event.team === 'barca'
-              return (
-                <li
-                  key={`${event.minute}-${event.player}-${index}`}
-                  className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 ${
-                    isBarca
-                      ? 'border-[#004D98]/40 bg-[#004D98]/15'
-                      : 'border-slate-800 bg-slate-800/40'
-                  }`}
-                >
-                  <span className="w-10 shrink-0 font-mono text-xs font-bold text-slate-300">
-                    {event.minute}&apos;
-                  </span>
-
-                  <div className="shrink-0">
-                    <EventIndicator event={event} />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-slate-100">{event.player}</p>
-                    {event.assist && (
-                      <p className="truncate text-xs text-slate-400">Асист: {event.assist}</p>
-                    )}
-                  </div>
-
-                  <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                      isBarca ? 'bg-[#004D98]/40 text-blue-200' : 'bg-slate-700/70 text-slate-300'
+          {match.events.length === 0 ? (
+            <div className="flex min-h-32 items-center justify-center rounded-xl border border-dashed border-slate-800 bg-slate-950/40 px-4 py-6 text-center text-xs text-slate-400">
+              Голів у матчі не зафіксовано
+            </div>
+          ) : (
+            <ol className="space-y-2.5">
+              {match.events.map((event, index) => {
+                const isBarca = event.team === 'barca'
+                return (
+                  <li
+                    key={`${event.minute}-${event.player}-${index}`}
+                    className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 ${
+                      isBarca
+                        ? 'border-[#004D98]/40 bg-[#004D98]/15'
+                        : 'border-slate-800 bg-slate-800/40'
                     }`}
                   >
-                    {isBarca ? barcaName : opponentName}
-                  </span>
-                </li>
-              )
-            })}
-          </ol>
+                    <span className="w-10 shrink-0 font-mono text-xs font-bold text-slate-300">
+                      {event.minute}&apos;
+                    </span>
+
+                    <div className="shrink-0">
+                      <EventIndicator event={event} />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-slate-100">
+                        {event.player}
+                      </p>
+                      {event.assist && (
+                        <p className="truncate text-xs text-slate-400">Асист: {event.assist}</p>
+                      )}
+                    </div>
+
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        isBarca ? 'bg-[#004D98]/40 text-blue-200' : 'bg-slate-700/70 text-slate-300'
+                      }`}
+                    >
+                      {isBarca ? barcaName : opponentName}
+                    </span>
+                  </li>
+                )
+              })}
+            </ol>
+          )}
         </section>
 
         {/* Match statistics */}
@@ -153,41 +179,47 @@ export function LastMatchTab({ match }: LastMatchTabProps): React.JSX.Element {
             </div>
           </div>
 
-          <div className="space-y-4">
-            {match.stats.map((stat) => {
-              const total = stat.barca + stat.opponent
-              const barcaPercent = total > 0 ? (stat.barca / total) * 100 : 50
-              const opponentPercent = 100 - barcaPercent
-              const suffix = stat.unit ?? ''
+          {match.stats.length === 0 ? (
+            <div className="flex min-h-32 items-center justify-center rounded-xl border border-dashed border-slate-800 bg-slate-950/40 px-4 py-6 text-center text-xs text-slate-400">
+              Статистика матчу недоступна
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {match.stats.map((stat) => {
+                const total = stat.barca + stat.opponent
+                const barcaPercent = total > 0 ? (stat.barca / total) * 100 : 50
+                const opponentPercent = 100 - barcaPercent
+                const suffix = stat.unit ?? ''
 
-              return (
-                <div key={stat.label} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-blue-200">
-                      {stat.barca}
-                      {suffix}
-                    </span>
-                    <span className="font-medium text-slate-300">{stat.label}</span>
-                    <span className="font-semibold text-rose-200">
-                      {stat.opponent}
-                      {suffix}
-                    </span>
-                  </div>
+                return (
+                  <div key={stat.label} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-blue-200">
+                        {stat.barca}
+                        {suffix}
+                      </span>
+                      <span className="font-medium text-slate-300">{stat.label}</span>
+                      <span className="font-semibold text-rose-200">
+                        {stat.opponent}
+                        {suffix}
+                      </span>
+                    </div>
 
-                  <div className="flex h-2.5 w-full gap-1 overflow-hidden rounded-full bg-slate-800">
-                    <div
-                      className="h-full rounded-l-full bg-[#004D98] transition-all"
-                      style={{ width: `${barcaPercent}%` }}
-                    />
-                    <div
-                      className="h-full rounded-r-full bg-[#A50044] transition-all"
-                      style={{ width: `${opponentPercent}%` }}
-                    />
+                    <div className="flex h-2.5 w-full gap-1 overflow-hidden rounded-full bg-slate-800">
+                      <div
+                        className="h-full rounded-l-full bg-[#004D98] transition-all"
+                        style={{ width: `${barcaPercent}%` }}
+                      />
+                      <div
+                        className="h-full rounded-r-full bg-[#A50044] transition-all"
+                        style={{ width: `${opponentPercent}%` }}
+                      />
+                    </div>
                   </div>
-                </div>
-              )
-            })}
-          </div>
+                )
+              })}
+            </div>
+          )}
         </section>
       </div>
     </div>

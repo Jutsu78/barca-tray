@@ -1,30 +1,103 @@
-import { useState } from 'react'
-import { CalendarClock, HeartPulse, RefreshCw, Trophy } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { AlertTriangle, CalendarClock, HeartPulse, Loader2, RefreshCw, Trophy } from 'lucide-react'
 import { InjuriesTab } from './components/InjuriesTab'
 import { LastMatchTab } from './components/LastMatchTab'
 import { NextMatchTab } from './components/NextMatchTab'
-import { mockInjuries, mockLastMatch, mockNextMatch } from './data/mockData'
-import type { TabId } from './types/football'
+import type { DashboardData, TabId } from './types/football'
 
 interface NavItem {
   id: TabId
   label: string
   icon: typeof CalendarClock
-  badge?: number
 }
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'next-match', label: 'Наступний матч', icon: CalendarClock },
-  { id: 'injuries', label: 'Травми', icon: HeartPulse, badge: mockInjuries.length },
+  { id: 'injuries', label: 'Травми', icon: HeartPulse },
   { id: 'last-match', label: 'Останній матч', icon: Trophy }
 ]
 
+function getStatusIndicator(
+  data: DashboardData | null,
+  isInitialLoading: boolean
+): { label: string; dotClass: string } {
+  if (isInitialLoading || !data) {
+    return { label: 'Завантаження...', dotClass: 'bg-slate-400 animate-pulse' }
+  }
+
+  const { espn, transfermarkt } = data.sources
+  if (espn === 'live' && transfermarkt === 'live') {
+    return { label: 'Наживо', dotClass: 'bg-emerald-400' }
+  }
+  if (espn === 'cached' && transfermarkt === 'cached') {
+    return { label: 'З кешу', dotClass: 'bg-[#EDBB00]' }
+  }
+  if (espn === 'error' && transfermarkt === 'error') {
+    return { label: 'Помилка', dotClass: 'bg-rose-500' }
+  }
+  return { label: 'Часткові дані', dotClass: 'bg-amber-400' }
+}
+
+function formatUpdatedTime(iso: string | null): string | null {
+  if (!iso) return null
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return null
+  return new Intl.DateTimeFormat('uk-UA', {
+    hour: '2-digit',
+    minute: '2-digit'
+  }).format(date)
+}
+
 function App(): React.JSX.Element {
   const [activeTab, setActiveTab] = useState<TabId>('next-match')
+  const [data, setData] = useState<DashboardData | null>(null)
+  const [isInitialLoading, setIsInitialLoading] = useState(true)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [ipcError, setIpcError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+
+    const loadInitial = async (): Promise<void> => {
+      try {
+        const result = await window.api.getFootballData()
+        if (!active) return
+        setData(result)
+        setIpcError(null)
+      } catch {
+        if (!active) return
+        setIpcError('Не вдалося отримати дані від основного процесу.')
+      } finally {
+        if (active) setIsInitialLoading(false)
+      }
+    }
+
+    void loadInitial()
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const handleRefresh = async (): Promise<void> => {
+    setIsRefreshing(true)
+    try {
+      const result = await window.api.refreshFootballData()
+      setData(result)
+      setIpcError(null)
+    } catch {
+      setIpcError('Не вдалося оновити дані. Спробуйте ще раз.')
+    } finally {
+      setIsRefreshing(false)
+    }
+  }
 
   const handleSendTestNotification = (): Promise<void> => {
     return window.api.sendTestNotification()
   }
+
+  const statusIndicator = getStatusIndicator(data, isInitialLoading)
+  const updatedTime = formatUpdatedTime(data?.updatedAt ?? null)
+  const warningMessages = [...(ipcError ? [ipcError] : []), ...(data?.errors ?? [])]
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#0b1120] text-slate-100">
@@ -45,6 +118,10 @@ function App(): React.JSX.Element {
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon
             const isActive = activeTab === item.id
+            const badge =
+              item.id === 'injuries' && data && data.sources.transfermarkt !== 'error'
+                ? data.injuries.length
+                : undefined
 
             return (
               <button
@@ -62,13 +139,13 @@ function App(): React.JSX.Element {
                   {item.label}
                 </span>
 
-                {item.badge !== undefined && (
+                {badge !== undefined && (
                   <span
                     className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                       isActive ? 'bg-slate-950/60 text-[#EDBB00]' : 'bg-slate-800 text-slate-300'
                     }`}
                   >
-                    {item.badge}
+                    {badge}
                   </span>
                 )}
               </button>
@@ -78,28 +155,67 @@ function App(): React.JSX.Element {
 
         {/* Sidebar footer */}
         <div className="space-y-2.5 border-t border-slate-800/80 p-4">
-          <div className="flex items-center gap-2 text-xs text-slate-400">
-            <span className="h-2 w-2 rounded-full bg-[#EDBB00]" />
-            <span>Режим даних: Демо</span>
+          <div className="space-y-1 text-xs">
+            <div className="flex items-center gap-2 text-slate-300">
+              <span className={`h-2 w-2 rounded-full ${statusIndicator.dotClass}`} />
+              <span>{statusIndicator.label}</span>
+            </div>
+            {updatedTime && (
+              <p className="pl-4 text-[11px] text-slate-500">Оновлено: {updatedTime}</p>
+            )}
           </div>
 
           <button
             type="button"
-            disabled
-            className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-slate-800 bg-slate-800/50 px-3 py-2 text-xs font-medium text-slate-500"
+            disabled={isInitialLoading || isRefreshing}
+            onClick={handleRefresh}
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-700/80 bg-slate-800/80 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-[#004D98]/60 hover:bg-slate-800 hover:text-white active:scale-[0.98] disabled:cursor-wait disabled:opacity-60"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Оновити дані (скоро)
+            <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+            {isRefreshing ? 'Оновлення...' : 'Оновити дані'}
           </button>
         </div>
       </aside>
 
       <main className="flex-1 overflow-y-auto p-6">
-        {activeTab === 'next-match' && (
-          <NextMatchTab match={mockNextMatch} onSendTestNotification={handleSendTestNotification} />
+        {warningMessages.length > 0 && (
+          <div className="mx-auto mb-4 flex max-w-5xl items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <div className="space-y-0.5">
+              {warningMessages.map((msg) => (
+                <p key={msg}>{msg}</p>
+              ))}
+            </div>
+          </div>
         )}
-        {activeTab === 'injuries' && <InjuriesTab injuries={mockInjuries} />}
-        {activeTab === 'last-match' && <LastMatchTab match={mockLastMatch} />}
+
+        {isInitialLoading && !data ? (
+          <div className="mx-auto flex h-full max-w-5xl flex-col items-center justify-center gap-3 text-center">
+            <Loader2 className="h-8 w-8 animate-spin text-[#EDBB00]" />
+            <div>
+              <p className="text-sm font-semibold text-white">Завантаження даних «ФК Барселона»</p>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Отримуємо розклад матчів, статистику та список травмованих...
+              </p>
+            </div>
+          </div>
+        ) : (
+          <>
+            {activeTab === 'next-match' && (
+              <NextMatchTab
+                match={data?.nextMatch ?? null}
+                onSendTestNotification={handleSendTestNotification}
+              />
+            )}
+            {activeTab === 'injuries' && (
+              <InjuriesTab
+                injuries={data?.injuries ?? []}
+                sourceStatus={data?.sources.transfermarkt ?? 'error'}
+              />
+            )}
+            {activeTab === 'last-match' && <LastMatchTab match={data?.lastMatch ?? null} />}
+          </>
+        )}
       </main>
     </div>
   )

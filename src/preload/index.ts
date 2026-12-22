@@ -1,8 +1,11 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
+import type { DashboardData } from '../shared/football'
 
 const api = {
-  sendTestNotification: (): Promise<void> => ipcRenderer.invoke('notifications:send-test')
+  sendTestNotification: (): Promise<void> => ipcRenderer.invoke('notifications:send-test'),
+  getFootballData: (): Promise<DashboardData> => ipcRenderer.invoke('football:get-data'),
+  refreshFootballData: (): Promise<DashboardData> => ipcRenderer.invoke('football:refresh-data')
 }
 
 if (process.contextIsolated) {
