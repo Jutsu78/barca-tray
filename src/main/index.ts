@@ -8,6 +8,7 @@ import type { AppSettings, SettingsPayload, TabId } from '../shared/football'
 import { getDashboardData } from './services/footballService'
 import { startScheduler, stopScheduler, triggerSchedulerCheck } from './services/schedulerService'
 import { getSettings, updateSettings } from './services/settingsService'
+import { getTournamentsData } from './services/tournamentsService'
 
 // Keep global references to prevent GC from removing the tray icon
 let mainWindow: BrowserWindow | null = null
@@ -160,6 +161,8 @@ app.whenReady().then(() => {
 
   ipcMain.handle('football:get-data', () => getDashboardData(false))
   ipcMain.handle('football:refresh-data', () => getDashboardData(true))
+  ipcMain.handle('tournaments:get-data', () => getTournamentsData(false))
+  ipcMain.handle('tournaments:refresh-data', () => getTournamentsData(true))
 
   ipcMain.handle('settings:get', async (): Promise<SettingsPayload> => {
     const settings = await getSettings()

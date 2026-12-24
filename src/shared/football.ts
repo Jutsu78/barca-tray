@@ -1,4 +1,4 @@
-export type TabId = 'next-match' | 'injuries' | 'last-match' | 'settings'
+export type TabId = 'next-match' | 'injuries' | 'last-match' | 'tournaments' | 'settings'
 
 export type DataSourceStatus = 'live' | 'cached' | 'error'
 
@@ -43,6 +43,8 @@ export interface NextMatchData {
   kickoffIso: string
   homeTeam: string
   awayTeam: string
+  homeLogoUrl?: string
+  awayLogoUrl?: string
   reminderMinutesBefore: number
   lineupsConfirmed: boolean
   prediction: MatchPrediction
@@ -108,6 +110,8 @@ export interface LastMatchData {
   dateIso?: string
   homeTeam: string
   awayTeam: string
+  homeLogoUrl?: string
+  awayLogoUrl?: string
   homeScore: number
   awayScore: number
   isBarcaHome: boolean
@@ -127,5 +131,71 @@ export interface DashboardData {
     espn: DataSourceStatus
     transfermarkt: DataSourceStatus
   }
+  errors: string[]
+}
+
+export type TournamentId = 'laliga' | 'ucl' | 'copa-del-rey' | 'supercopa'
+
+export type StandingZone =
+  'ucl' | 'ucl-playoff' | 'uel' | 'uecl' | 'relegation' | 'eliminated' | 'none'
+
+export interface StandingRow {
+  rank: number
+  teamId: string
+  teamName: string
+  logoUrl?: string
+  isBarca: boolean
+  played: number
+  won: number
+  drawn: number
+  lost: number
+  goalsFor: number
+  goalsAgainst: number
+  goalDiff: number
+  points: number
+  zone: StandingZone
+  form?: ('W' | 'D' | 'L')[]
+}
+
+export interface BracketTeam {
+  teamId?: string
+  name: string
+  logoUrl?: string
+  isBarca: boolean
+  score?: string
+  isWinner?: boolean
+}
+
+export interface BracketTie {
+  id: string
+  status: 'scheduled' | 'live' | 'completed'
+  dateLabel: string
+  legSummary?: string
+  home: BracketTeam
+  away: BracketTeam
+  isBarcaTie: boolean
+}
+
+export interface BracketRound {
+  id: string
+  name: string
+  order: number
+  ties: BracketTie[]
+}
+
+export interface TournamentData {
+  id: TournamentId
+  name: string
+  seasonLabel: string
+  hasTable: boolean
+  hasBracket: boolean
+  standings: StandingRow[]
+  rounds: BracketRound[]
+  status: DataSourceStatus
+}
+
+export interface TournamentsPayload {
+  tournaments: TournamentData[]
+  updatedAt: string | null
   errors: string[]
 }

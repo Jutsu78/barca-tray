@@ -13,6 +13,7 @@ import {
   Users
 } from 'lucide-react'
 import type { AppSettings, NextMatchData, PlayerLineup, TeamLineup } from '../types/football'
+import { TeamLogo } from './TeamLogo'
 
 interface NextMatchTabProps {
   match: NextMatchData | null
@@ -170,22 +171,32 @@ export function NextMatchTab({
         </div>
 
         <div className="my-6 grid grid-cols-1 items-center gap-4 text-center sm:grid-cols-[1fr_auto_1fr]">
-          <div className="sm:text-right">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-              Господарі
-            </p>
-            <h2 className="mt-1 text-2xl font-bold tracking-tight text-white">{match.homeTeam}</h2>
+          <div className="flex flex-col items-center gap-2 sm:flex-row-reverse sm:justify-start sm:gap-3.5 sm:text-right">
+            <TeamLogo logoUrl={match.homeLogoUrl} teamName={match.homeTeam} size="lg" />
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                Господарі
+              </p>
+              <h2 className="mt-0.5 text-2xl font-bold tracking-tight text-white">
+                {match.homeTeam}
+              </h2>
+            </div>
           </div>
 
           <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-slate-700/80 bg-slate-800/80 text-xs font-bold uppercase text-[#EDBB00]">
             —
           </div>
 
-          <div className="sm:text-left">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">Гості</p>
-            <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-100">
-              {match.awayTeam}
-            </h2>
+          <div className="flex flex-col items-center gap-2 sm:flex-row sm:justify-start sm:gap-3.5 sm:text-left">
+            <TeamLogo logoUrl={match.awayLogoUrl} teamName={match.awayTeam} size="lg" />
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                Гості
+              </p>
+              <h2 className="mt-0.5 text-2xl font-bold tracking-tight text-slate-100">
+                {match.awayTeam}
+              </h2>
+            </div>
           </div>
         </div>
 

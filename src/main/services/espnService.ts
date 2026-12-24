@@ -10,7 +10,7 @@ import type {
   TimelineEventType
 } from '../../shared/football'
 
-const BARCA_TEAM_ID = '83'
+export const BARCA_TEAM_ID = '83'
 const ESPN_BASE_URL = 'https://site.api.espn.com/apis/site/v2/sports/soccer'
 const ESPN_UPCOMING_URL = `${ESPN_BASE_URL}/all/teams/${BARCA_TEAM_ID}/schedule?fixture=true`
 const ESPN_RESULTS_URL = `${ESPN_BASE_URL}/all/teams/${BARCA_TEAM_ID}/schedule`
@@ -21,11 +21,17 @@ const REQUEST_HEADERS: Record<string, string> = {
   Accept: 'application/json'
 }
 
-interface EspnTeamRef {
+export interface EspnLogoRef {
+  href?: string
+}
+
+export interface EspnTeamRef {
   id?: string
   displayName?: string
   shortDisplayName?: string
   name?: string
+  logo?: string
+  logos?: EspnLogoRef[]
 }
 
 interface EspnScoreObject {
@@ -226,23 +232,75 @@ const TEAM_NAME_MAP: Record<string, string> = {
   Mallorca: 'Мальорка',
   'Rayo Vallecano': 'Райо Вальєкано',
   Alavés: 'Алавес',
+  'Deportivo Alavés': 'Алавес',
   Leganés: 'Леганес',
   'Las Palmas': 'Лас-Пальмас',
+  'Real Valladolid': 'Вальядолід',
+  Elche: 'Ельче',
+  Levante: 'Леванте',
+  Almería: 'Альмерія',
+  Cádiz: 'Кадіс',
+  Granada: 'Гранада',
+  'Real Oviedo': 'Реал Ов’єдо',
+  'Racing Santander': 'Расінг Сантандер',
   'Sporting Gijón': 'Спортінг Хіхон',
   Málaga: 'Малага',
   'Real Zaragoza': 'Реал Сарагоса',
+  Eibar: 'Ейбар',
+  Tenerife: 'Тенерифе',
+  'Deportivo La Coruña': 'Депортіво',
   'Manchester City': 'Манчестер Сіті',
-  'Bayern Munich': 'Баварія',
-  'Paris Saint-Germain': 'ПСЖ',
-  'Borussia Dortmund': 'Боруссія Дортмунд',
-  Internazionale: 'Інтер',
+  'Manchester United': 'Манчестер Юнайтед',
   Liverpool: 'Ліверпуль',
   Arsenal: 'Арсенал',
   Chelsea: 'Челсі',
-  Juventus: 'Ювентус',
+  'Tottenham Hotspur': 'Тоттенгем',
+  'Newcastle United': 'Ньюкасл Юнайтед',
+  'Aston Villa': 'Астон Вілла',
+  'Bayern Munich': 'Баварія',
+  'Borussia Dortmund': 'Боруссія Дортмунд',
+  'Bayer Leverkusen': 'Баєр Леверкузен',
+  'RB Leipzig': 'РБ Лейпциг',
+  'Eintracht Frankfurt': 'Айнтрахт Франкфурт',
+  'VfB Stuttgart': 'Штутгарт',
+  'Paris Saint-Germain': 'ПСЖ',
+  'AS Monaco': 'Монако',
+  Lille: 'Лілль',
+  Marseille: 'Марсель',
+  Lyon: 'Ліон',
+  Brest: 'Брест',
+  Internazionale: 'Інтер',
+  Inter: 'Інтер',
   'AC Milan': 'Мілан',
+  Juventus: 'Ювентус',
+  Napoli: 'Наполі',
+  Atalanta: 'Аталанта',
+  'AS Roma': 'Рома',
+  Lazio: 'Лаціо',
+  Bologna: 'Болонья',
+  Fiorentina: 'Фіорентина',
   Benfica: 'Бенфіка',
-  Atalanta: 'Аталанта'
+  'Sporting CP': 'Спортінг Лісабон',
+  'FC Porto': 'Порту',
+  Ajax: 'Аякс',
+  'PSV Eindhoven': 'ПСВ',
+  Feyenoord: 'Феєнорд',
+  'Club Brugge': 'Брюгге',
+  Galatasaray: 'Галатасарай',
+  Fenerbahce: 'Фенербахче',
+  Olympiacos: 'Олімпіакос',
+  Celtic: 'Селтік',
+  Rangers: 'Рейнджерс',
+  'Shakhtar Donetsk': 'Шахтар Донецьк',
+  'Dynamo Kyiv': 'Динамо Київ',
+  'Red Bull Salzburg': 'Зальцбург',
+  'Slavia Prague': 'Славія Прага',
+  'Sparta Prague': 'Спарта Прага',
+  'Dinamo Zagreb': 'Динамо Загреб',
+  'Bodo/Glimt': 'Буде-Глімт',
+  'Bodø/Glimt': 'Буде-Глімт',
+  'FK Qarabag': 'Карабах',
+  'Young Boys': 'Янг Бойз'
 }
 
 const POSITION_ORDER: Record<PlayerLineup['position'], number> = {
@@ -288,10 +346,17 @@ function localizeCompetition(league?: EspnLeague): string {
   return name || 'Футбольний турнір'
 }
 
-function localizeTeamName(team?: EspnTeamRef): string {
+export function localizeTeamName(team?: EspnTeamRef): string {
   if (team?.id === BARCA_TEAM_ID) return 'ФК Барселона'
   const raw = team?.displayName ?? team?.shortDisplayName ?? team?.name ?? 'Команда'
   return TEAM_NAME_MAP[raw] ?? raw
+}
+
+export function extractTeamLogo(team?: EspnTeamRef): string | undefined {
+  const direct = team?.logo?.trim()
+  if (direct) return direct
+  const fromArray = team?.logos?.find((entry) => Boolean(entry.href?.trim()))?.href?.trim()
+  return fromArray || undefined
 }
 
 function formatVenue(venue?: EspnVenue): string {
@@ -672,7 +737,7 @@ function extractTimelineEvents(
     })
   })
 
-  // Sort latest minute first (Google Timeline style) while keeping exact event ordering within the same minute
+  // Sort latest minute first (Google Timeline style) while preserving event order within the same minute
   return chronological
     .sort((a, b) => b.event.sortMinute - a.event.sortMinute || b.order - a.order)
     .map((item) => item.event)
@@ -980,13 +1045,18 @@ function buildLastMatchFromSummary(
   summary: EspnSummaryResponse
 ): { lastMatch: LastMatchData; barcaLineup: TeamLineup | null } {
   const comp = summary.header?.competitions?.[0] ?? event.competitions?.[0]
-  const competitors = comp?.competitors ?? []
+  const fallbackCompetitors = event.competitions?.[0]?.competitors ?? []
+  const competitors = comp?.competitors ?? fallbackCompetitors
   const homeComp = competitors.find((c) => c.homeAway === 'home')
   const awayComp = competitors.find((c) => c.homeAway === 'away')
+  const fallbackHome = fallbackCompetitors.find((c) => c.homeAway === 'home')
+  const fallbackAway = fallbackCompetitors.find((c) => c.homeAway === 'away')
 
   const isBarcaHome = homeComp?.team?.id === BARCA_TEAM_ID
   const homeTeam = localizeTeamName(homeComp?.team)
   const awayTeam = localizeTeamName(awayComp?.team)
+  const homeLogoUrl = extractTeamLogo(homeComp?.team) ?? extractTeamLogo(fallbackHome?.team)
+  const awayLogoUrl = extractTeamLogo(awayComp?.team) ?? extractTeamLogo(fallbackAway?.team)
   const homeScore = parseScoreValue(homeComp?.score)
   const awayScore = parseScoreValue(awayComp?.score)
   const competition = localizeCompetition(summary.header?.league ?? event.league)
@@ -1034,6 +1104,8 @@ function buildLastMatchFromSummary(
       dateIso: matchDateIso,
       homeTeam,
       awayTeam,
+      homeLogoUrl,
+      awayLogoUrl,
       homeScore,
       awayScore,
       isBarcaHome,
@@ -1053,12 +1125,17 @@ function buildNextMatchFromSummary(
   barcaFallbackLineup: TeamLineup | null
 ): NextMatchData {
   const comp = summary.header?.competitions?.[0] ?? event.competitions?.[0]
-  const competitors = comp?.competitors ?? []
+  const fallbackCompetitors = event.competitions?.[0]?.competitors ?? []
+  const competitors = comp?.competitors ?? fallbackCompetitors
   const homeComp = competitors.find((c) => c.homeAway === 'home')
   const awayComp = competitors.find((c) => c.homeAway === 'away')
+  const fallbackHome = fallbackCompetitors.find((c) => c.homeAway === 'home')
+  const fallbackAway = fallbackCompetitors.find((c) => c.homeAway === 'away')
 
   const homeTeam = localizeTeamName(homeComp?.team)
   const awayTeam = localizeTeamName(awayComp?.team)
+  const homeLogoUrl = extractTeamLogo(homeComp?.team) ?? extractTeamLogo(fallbackHome?.team)
+  const awayLogoUrl = extractTeamLogo(awayComp?.team) ?? extractTeamLogo(fallbackAway?.team)
   const isBarcaHome = homeComp?.team?.id === BARCA_TEAM_ID
   const competition = localizeCompetition(summary.header?.league ?? event.league)
   const stadium = formatVenue(summary.gameInfo?.venue ?? event.competitions?.[0]?.venue)
@@ -1103,6 +1180,8 @@ function buildNextMatchFromSummary(
     kickoffIso,
     homeTeam,
     awayTeam,
+    homeLogoUrl,
+    awayLogoUrl,
     reminderMinutesBefore: 60,
     lineupsConfirmed,
     prediction,

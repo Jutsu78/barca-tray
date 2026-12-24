@@ -1,5 +1,8 @@
 export type {
   AppSettings,
+  BracketRound,
+  BracketTeam,
+  BracketTie,
   DashboardData,
   DataSourceStatus,
   InjuredPlayer,
@@ -11,8 +14,13 @@ export type {
   PlayerLineup,
   ReminderLeadMinutes,
   SettingsPayload,
+  StandingRow,
+  StandingZone,
   TabId,
   TeamLineup,
   TimelineEvent,
-  TimelineEventType
+  TimelineEventType,
+  TournamentData,
+  TournamentId,
+  TournamentsPayload
 } from '../../../shared/football'

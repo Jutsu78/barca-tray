@@ -1,12 +1,21 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
-import type { AppSettings, DashboardData, SettingsPayload, TabId } from '../shared/football'
+import type {
+  AppSettings,
+  DashboardData,
+  SettingsPayload,
+  TabId,
+  TournamentsPayload
+} from '../shared/football'
 
 const api = {
   sendTestNotification: (): Promise<void> => ipcRenderer.invoke('notifications:send-test'),
   getFootballData: (): Promise<DashboardData> => ipcRenderer.invoke('football:get-data'),
   refreshFootballData: (): Promise<DashboardData> => ipcRenderer.invoke('football:refresh-data'),
+  getTournamentsData: (): Promise<TournamentsPayload> => ipcRenderer.invoke('tournaments:get-data'),
+  refreshTournamentsData: (): Promise<TournamentsPayload> =>
+    ipcRenderer.invoke('tournaments:refresh-data'),
   getSettings: (): Promise<SettingsPayload> => ipcRenderer.invoke('settings:get'),
   updateSettings: (partial: Partial<AppSettings>): Promise<SettingsPayload> =>
     ipcRenderer.invoke('settings:update', partial),

@@ -12,6 +12,7 @@ import {
   Trophy
 } from 'lucide-react'
 import type { LastMatchData, MatchEvent, TimelineEvent } from '../types/football'
+import { TeamLogo } from './TeamLogo'
 
 interface LastMatchTabProps {
   match: LastMatchData | null
@@ -241,7 +242,8 @@ export function LastMatchTab({ match }: LastMatchTabProps): React.JSX.Element {
         </div>
 
         <div className="my-6 grid grid-cols-1 items-center gap-4 text-center sm:grid-cols-[1fr_auto_1fr]">
-          <div className="sm:text-right">
+          <div className="flex flex-col items-center gap-2 sm:flex-row-reverse sm:justify-start sm:gap-3.5 sm:text-right">
+            <TeamLogo logoUrl={match.homeLogoUrl} teamName={match.homeTeam} size="lg" />
             <h2
               className={`text-2xl font-bold tracking-tight ${
                 match.isBarcaHome ? 'text-white' : 'text-slate-300'
@@ -257,7 +259,8 @@ export function LastMatchTab({ match }: LastMatchTabProps): React.JSX.Element {
             <span>{match.awayScore}</span>
           </div>
 
-          <div className="sm:text-left">
+          <div className="flex flex-col items-center gap-2 sm:flex-row sm:justify-start sm:gap-3.5 sm:text-left">
+            <TeamLogo logoUrl={match.awayLogoUrl} teamName={match.awayTeam} size="lg" />
             <h2
               className={`text-2xl font-bold tracking-tight ${
                 !match.isBarcaHome ? 'text-white' : 'text-slate-300'

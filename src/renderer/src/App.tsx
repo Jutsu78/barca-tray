@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
+  Award,
   CalendarClock,
   HeartPulse,
   Loader2,
@@ -12,7 +13,8 @@ import { InjuriesTab } from './components/InjuriesTab'
 import { LastMatchTab } from './components/LastMatchTab'
 import { NextMatchTab } from './components/NextMatchTab'
 import { SettingsTab } from './components/SettingsTab'
-import type { AppSettings, DashboardData, TabId } from './types/football'
+import { TournamentsTab } from './components/TournamentsTab'
+import type { AppSettings, DashboardData, TabId, TournamentsPayload } from './types/football'
 
 interface NavItem {
   id: TabId
@@ -24,6 +26,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'next-match', label: 'Наступний матч', icon: CalendarClock },
   { id: 'injuries', label: 'Травми', icon: HeartPulse },
   { id: 'last-match', label: 'Останній матч', icon: Trophy },
+  { id: 'tournaments', label: 'Турніри', icon: Award },
   { id: 'settings', label: 'Налаштування', icon: Settings }
 ]
 
@@ -68,6 +71,8 @@ function formatUpdatedTime(iso: string | null): string | null {
 function App(): React.JSX.Element {
   const [activeTab, setActiveTab] = useState<TabId>('next-match')
   const [data, setData] = useState<DashboardData | null>(null)
+  const [tournamentsData, setTournamentsData] = useState<TournamentsPayload | null>(null)
+  const [isTournamentsLoading, setIsTournamentsLoading] = useState(false)
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [isPackaged, setIsPackaged] = useState(false)
   const [isInitialLoading, setIsInitialLoading] = useState(true)
@@ -102,6 +107,35 @@ function App(): React.JSX.Element {
     }
   }, [])
 
+  // Lazily fetch tournaments on first visit so initial startup stays fast
+  useEffect(() => {
+    if (activeTab !== 'tournaments' || tournamentsData !== null) return
+    let active = true
+
+    const loadTournaments = async (): Promise<void> => {
+      setIsTournamentsLoading(true)
+      try {
+        const result = await window.api.getTournamentsData()
+        if (!active) return
+        setTournamentsData(result)
+      } catch {
+        if (!active) return
+        setTournamentsData({
+          tournaments: [],
+          updatedAt: null,
+          errors: ['Не вдалося завантажити дані турнірів.']
+        })
+      } finally {
+        if (active) setIsTournamentsLoading(false)
+      }
+    }
+
+    void loadTournaments()
+    return () => {
+      active = false
+    }
+  }, [activeTab, tournamentsData])
+
   useEffect(() => {
     const unsubscribeNav = window.api.onNavigateTab((tab) => {
       setActiveTab(tab)
@@ -118,14 +152,26 @@ function App(): React.JSX.Element {
 
   const handleRefresh = async (): Promise<void> => {
     setIsRefreshing(true)
+    const shouldRefreshTournaments = tournamentsData !== null || activeTab === 'tournaments'
+    if (shouldRefreshTournaments) {
+      setIsTournamentsLoading(true)
+    }
+
     try {
-      const result = await window.api.refreshFootballData()
-      setData(result)
+      const [footballResult, freshTournaments] = await Promise.all([
+        window.api.refreshFootballData(),
+        shouldRefreshTournaments ? window.api.refreshTournamentsData() : Promise.resolve(null)
+      ])
+      setData(footballResult)
+      if (freshTournaments) {
+        setTournamentsData(freshTournaments)
+      }
       setIpcError(null)
     } catch {
       setIpcError('Не вдалося оновити дані. Спробуйте ще раз.')
     } finally {
       setIsRefreshing(false)
+      setIsTournamentsLoading(false)
     }
   }
 
@@ -227,7 +273,7 @@ function App(): React.JSX.Element {
       </aside>
 
       <main className="flex-1 overflow-y-auto p-6">
-        {warningMessages.length > 0 && activeTab !== 'settings' && (
+        {warningMessages.length > 0 && activeTab !== 'settings' && activeTab !== 'tournaments' && (
           <div className="mx-auto mb-4 flex max-w-5xl items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
             <div className="space-y-0.5">
@@ -238,7 +284,7 @@ function App(): React.JSX.Element {
           </div>
         )}
 
-        {isInitialLoading && !data && activeTab !== 'settings' ? (
+        {isInitialLoading && !data && activeTab !== 'settings' && activeTab !== 'tournaments' ? (
           <div className="mx-auto flex h-full max-w-5xl flex-col items-center justify-center gap-3 text-center">
             <Loader2 className="h-8 w-8 animate-spin text-[#EDBB00]" />
             <div>
@@ -264,6 +310,9 @@ function App(): React.JSX.Element {
               />
             )}
             {activeTab === 'last-match' && <LastMatchTab match={data?.lastMatch ?? null} />}
+            {activeTab === 'tournaments' && (
+              <TournamentsTab data={tournamentsData} isLoading={isTournamentsLoading} />
+            )}
             {activeTab === 'settings' && (
               <SettingsTab
                 settings={settings}
