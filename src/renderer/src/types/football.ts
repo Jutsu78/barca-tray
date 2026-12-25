@@ -22,5 +22,7 @@ export type {
   TimelineEventType,
   TournamentData,
   TournamentId,
-  TournamentsPayload
+  TournamentsPayload,
+  UpdateState,
+  UpdateStatus
 } from '../../../shared/football'

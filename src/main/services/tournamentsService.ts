@@ -16,6 +16,7 @@ import { BARCA_TEAM_ID, extractTeamLogo, localizeTeamName } from './espnService'
 import type { EspnTeamRef } from './espnService'
 
 const CACHE_FILENAME = 'barca-tournaments-cache.json'
+const CACHE_SCHEMA_VERSION = 2
 const CACHE_TTL_MS = 30 * 60 * 1000
 const ESPN_STANDINGS_BASE = 'https://site.api.espn.com/apis/v2/sports/soccer'
 const ESPN_SCOREBOARD_BASE = 'https://site.api.espn.com/apis/site/v2/sports/soccer'
@@ -24,6 +25,11 @@ const REQUEST_HEADERS: Record<string, string> = {
   'User-Agent':
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
   Accept: 'application/json'
+}
+
+interface StoredTournamentsCache {
+  schemaVersion: number
+  payload: TournamentsPayload
 }
 
 interface SeasonInfo {
@@ -38,13 +44,15 @@ interface EspnStandingStat {
   displayValue?: string
 }
 
+interface EspnStandingNote {
+  rank?: number
+  color?: string
+  description?: string
+}
+
 interface EspnStandingEntry {
   team?: EspnTeamRef
-  note?: {
-    rank?: number
-    color?: string
-    description?: string
-  }
+  note?: EspnStandingNote
   stats?: EspnStandingStat[]
 }
 
@@ -120,6 +128,8 @@ const ROUND_CONFIG: Record<string, { name: string; order: number }> = {
   final: { name: 'Фінал', order: 6 }
 }
 
+const EUROPEAN_ZONES: ReadonlySet<StandingZone> = new Set(['ucl', 'ucl-playoff', 'uel', 'uecl'])
+
 function getCurrentSeasonInfo(now = new Date()): SeasonInfo {
   const year = now.getUTCFullYear()
   const month = now.getUTCMonth() + 1
@@ -144,11 +154,17 @@ function isValidPayload(value: unknown): value is TournamentsPayload {
   return rec.tournaments.length > 0
 }
 
+function isStoredCache(value: unknown): value is StoredTournamentsCache {
+  if (typeof value !== 'object' || value === null) return false
+  const rec = value as Record<string, unknown>
+  return rec.schemaVersion === CACHE_SCHEMA_VERSION && isValidPayload(rec.payload)
+}
+
 async function readTournamentsCache(): Promise<TournamentsPayload | null> {
   try {
     const raw = await readFile(getCacheFilePath(), 'utf-8')
     const parsed: unknown = JSON.parse(raw)
-    return isValidPayload(parsed) ? parsed : null
+    return isStoredCache(parsed) ? parsed.payload : null
   } catch {
     return null
   }
@@ -157,8 +173,12 @@ async function readTournamentsCache(): Promise<TournamentsPayload | null> {
 async function writeTournamentsCache(payload: TournamentsPayload): Promise<void> {
   try {
     const filePath = getCacheFilePath()
+    const envelope: StoredTournamentsCache = {
+      schemaVersion: CACHE_SCHEMA_VERSION,
+      payload
+    }
     await mkdir(dirname(filePath), { recursive: true })
-    await writeFile(filePath, JSON.stringify(payload, null, 2), 'utf-8')
+    await writeFile(filePath, JSON.stringify(envelope, null, 2), 'utf-8')
   } catch (error) {
     console.error('[tournamentsService] Failed to write cache:', error)
   }
@@ -196,16 +216,22 @@ function parseForm(stats: EspnStandingStat[] | undefined): ('W' | 'D' | 'L')[] |
   return tokens.length > 0 ? tokens.slice(-5) : undefined
 }
 
+function isMalformedNoteColor(color?: string): boolean {
+  return typeof color === 'string' && color.trim().startsWith('##')
+}
+
 function mapLaLigaZone(
   rank: number,
-  noteDesc: string | undefined,
+  note: EspnStandingNote | undefined,
   hasAnyNotes: boolean
 ): StandingZone {
-  const desc = (noteDesc ?? '').toLowerCase()
-  if (desc.includes('champions league')) return 'ucl'
-  if (desc.includes('europa league')) return 'uel'
-  if (desc.includes('conference league')) return 'uecl'
-  if (desc.includes('relegation')) return 'relegation'
+  if (note && !isMalformedNoteColor(note.color)) {
+    const desc = (note.description ?? '').toLowerCase()
+    if (desc.includes('champions league') && rank <= 5) return 'ucl'
+    if (desc.includes('europa league') && rank >= 5 && rank <= 7) return 'uel'
+    if (desc.includes('conference league') && rank >= 6 && rank <= 8) return 'uecl'
+    if (desc.includes('relegation') && rank >= 18) return 'relegation'
+  }
 
   if (!hasAnyNotes) {
     if (rank <= 4) return 'ucl'
@@ -228,6 +254,25 @@ function mapUclZone(rank: number, noteDesc: string | undefined): StandingZone {
   return 'eliminated'
 }
 
+function enforceContiguousLaLigaZones(rows: StandingRow[]): StandingRow[] {
+  let europeanCutoffReached = false
+
+  return rows.map((row) => {
+    if (EUROPEAN_ZONES.has(row.zone)) {
+      if (europeanCutoffReached) {
+        return { ...row, zone: 'none' }
+      }
+      return row
+    }
+
+    if (row.zone === 'none') {
+      europeanCutoffReached = true
+    }
+
+    return row
+  })
+}
+
 function parseStandingsEntries(
   response: EspnStandingsResponse,
   competition: 'laliga' | 'ucl'
@@ -235,7 +280,7 @@ function parseStandingsEntries(
   const entries = response.children?.[0]?.standings?.entries ?? []
   const hasAnyNotes = entries.some((e) => Boolean(e.note?.description))
 
-  return entries
+  const rows = entries
     .map((entry, idx) => {
       const stats = entry.stats
       const rank = Math.round(getStandingStat(stats, 'rank')) || idx + 1
@@ -244,7 +289,7 @@ function parseStandingsEntries(
       const isBarca = teamId === BARCA_TEAM_ID || teamName === 'ФК Барселона'
       const zone =
         competition === 'laliga'
-          ? mapLaLigaZone(rank, entry.note?.description, hasAnyNotes)
+          ? mapLaLigaZone(rank, entry.note, hasAnyNotes)
           : mapUclZone(rank, entry.note?.description)
 
       return {
@@ -266,6 +311,8 @@ function parseStandingsEntries(
       }
     })
     .sort((a, b) => a.rank - b.rank)
+
+  return competition === 'laliga' ? enforceContiguousLaLigaZones(rows) : rows
 }
 
 function formatShortDate(iso?: string): string {
@@ -399,7 +446,6 @@ function buildTwoLeggedTie(events: EspnScoreboardEvent[], tieKey: string): Brack
     return parseNumericScore(found?.score)
   }
 
-  // Prefer official aggregateScore from ESPN series metadata when leg 2 is complete
   const seriesA = c2?.series?.competitors?.find((c) => c.id === teamAId)
   const seriesB = c2?.series?.competitors?.find((c) => c.id === teamBId)
 
@@ -495,7 +541,6 @@ function groupEventsIntoRounds(
     const config = ROUND_CONFIG[slug]
     if (!config) continue
 
-    // Group matches by unordered team pair so 2-legged ties merge into one BracketTie
     const tieGroups = new Map<string, EspnScoreboardEvent[]>()
     roundEvents.forEach((ev, idx) => {
       const comp = ev.competitions?.[0]
@@ -525,7 +570,6 @@ function groupEventsIntoRounds(
       ties.push(isTwoLegged ? buildTwoLeggedTie(group, key) : buildSingleLegTie(group[0], key))
     }
 
-    // Keep Barca ties near the top within large rounds, otherwise chronological
     ties.sort((a, b) => {
       if (a.isBarcaTie !== b.isBarcaTie) return a.isBarcaTie ? -1 : 1
       return a.id.localeCompare(b.id)
@@ -606,8 +650,6 @@ async function fetchChampionsLeague(season: SeasonInfo): Promise<TournamentData>
 }
 
 async function fetchCopaDelRey(season: SeasonInfo): Promise<TournamentData> {
-  // Fetch December (Round of 32) and the following calendar year (1/8 through Final) separately
-  // because ESPN soccer scoreboard supports YYYY / YYYYMM queries cleanly without early-round cap truncation
   const [decRes, nextYearRes] = await Promise.all([
     fetchJson<EspnScoreboardResponse>(
       `${ESPN_SCOREBOARD_BASE}/esp.copa_del_rey/scoreboard?dates=${season.startYear}12&limit=200`

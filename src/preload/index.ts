@@ -6,7 +6,8 @@ import type {
   DashboardData,
   SettingsPayload,
   TabId,
-  TournamentsPayload
+  TournamentsPayload,
+  UpdateState
 } from '../shared/football'
 
 const api = {
@@ -19,6 +20,10 @@ const api = {
   getSettings: (): Promise<SettingsPayload> => ipcRenderer.invoke('settings:get'),
   updateSettings: (partial: Partial<AppSettings>): Promise<SettingsPayload> =>
     ipcRenderer.invoke('settings:update', partial),
+  getUpdateState: (): Promise<UpdateState> => ipcRenderer.invoke('updater:get-state'),
+  checkForUpdates: (): Promise<UpdateState> => ipcRenderer.invoke('updater:check'),
+  downloadUpdate: (): Promise<UpdateState> => ipcRenderer.invoke('updater:download'),
+  installUpdate: (): Promise<void> => ipcRenderer.invoke('updater:install'),
   onNavigateTab: (callback: (tab: TabId) => void): (() => void) => {
     const listener = (_event: IpcRendererEvent, tab: TabId): void => {
       callback(tab)
@@ -35,6 +40,15 @@ const api = {
     ipcRenderer.on('football:data-updated', listener)
     return () => {
       ipcRenderer.removeListener('football:data-updated', listener)
+    }
+  },
+  onUpdateStatusChanged: (callback: (state: UpdateState) => void): (() => void) => {
+    const listener = (_event: IpcRendererEvent, state: UpdateState): void => {
+      callback(state)
+    }
+    ipcRenderer.on('updater:status-changed', listener)
+    return () => {
+      ipcRenderer.removeListener('updater:status-changed', listener)
     }
   }
 }

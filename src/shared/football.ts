@@ -199,3 +199,21 @@ export interface TournamentsPayload {
   updatedAt: string | null
   errors: string[]
 }
+
+export type UpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'not-available'
+  | 'downloading'
+  | 'downloaded'
+  | 'error'
+  | 'dev-mode'
+
+export interface UpdateState {
+  currentVersion: string
+  status: UpdateStatus
+  availableVersion?: string
+  downloadProgress?: number
+  errorMessage?: string
+}

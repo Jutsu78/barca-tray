@@ -1,6 +1,6 @@
 {
   "name": "barca-tray",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Windows 11 tray app for FC Barcelona matches, injuries, and summaries",
   "main": "./out/main/index.js",
   "author": "Barca Tray",
@@ -15,7 +15,7 @@
     "build": "npm run typecheck && electron-vite build",
     "postinstall": "install-electron && electron-builder install-app-deps",
     "build:unpack": "npm run build && electron-builder --dir",
-    "build:win": "npm run build && electron-builder --win",
+    "build:win": "npm run build && electron-builder --win --publish never",
     "build:mac": "electron-vite build && electron-builder --mac",
     "build:linux": "electron-vite build && electron-builder --linux"
   },
@@ -23,6 +23,7 @@
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
     "cheerio": "^1.2.0",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^1.95.0"
   },
   "devDependencies": {

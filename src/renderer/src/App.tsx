@@ -14,7 +14,14 @@ import { LastMatchTab } from './components/LastMatchTab'
 import { NextMatchTab } from './components/NextMatchTab'
 import { SettingsTab } from './components/SettingsTab'
 import { TournamentsTab } from './components/TournamentsTab'
-import type { AppSettings, DashboardData, TabId, TournamentsPayload } from './types/football'
+import { UpdateWidget } from './components/UpdateWidget'
+import type {
+  AppSettings,
+  DashboardData,
+  TabId,
+  TournamentsPayload,
+  UpdateState
+} from './types/football'
 
 interface NavItem {
   id: TabId
@@ -35,6 +42,11 @@ const DEFAULT_SETTINGS: AppSettings = {
   reminderMinutesBefore: 60,
   notifyAfterMatch: true,
   launchAtStartup: false
+}
+
+const DEFAULT_UPDATE_STATE: UpdateState = {
+  currentVersion: '1.1.0',
+  status: 'idle'
 }
 
 function getStatusIndicator(
@@ -75,6 +87,7 @@ function App(): React.JSX.Element {
   const [isTournamentsLoading, setIsTournamentsLoading] = useState(false)
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [isPackaged, setIsPackaged] = useState(false)
+  const [updateState, setUpdateState] = useState<UpdateState>(DEFAULT_UPDATE_STATE)
   const [isInitialLoading, setIsInitialLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [ipcError, setIpcError] = useState<string | null>(null)
@@ -84,14 +97,16 @@ function App(): React.JSX.Element {
 
     const loadInitial = async (): Promise<void> => {
       try {
-        const [footballResult, settingsResult] = await Promise.all([
+        const [footballResult, settingsResult, initialUpdateState] = await Promise.all([
           window.api.getFootballData(),
-          window.api.getSettings()
+          window.api.getSettings(),
+          window.api.getUpdateState()
         ])
         if (!active) return
         setData(footballResult)
         setSettings(settingsResult.settings)
         setIsPackaged(settingsResult.isPackaged)
+        setUpdateState(initialUpdateState)
         setIpcError(null)
       } catch {
         if (!active) return
@@ -107,7 +122,6 @@ function App(): React.JSX.Element {
     }
   }, [])
 
-  // Lazily fetch tournaments on first visit so initial startup stays fast
   useEffect(() => {
     if (activeTab !== 'tournaments' || tournamentsData !== null) return
     let active = true
@@ -143,10 +157,14 @@ function App(): React.JSX.Element {
     const unsubscribeData = window.api.onDataUpdated((freshData) => {
       setData(freshData)
     })
+    const unsubscribeUpdater = window.api.onUpdateStatusChanged((nextState) => {
+      setUpdateState(nextState)
+    })
 
     return () => {
       unsubscribeNav()
       unsubscribeData()
+      unsubscribeUpdater()
     }
   }, [])
 
@@ -190,6 +208,20 @@ function App(): React.JSX.Element {
     return window.api.sendTestNotification()
   }
 
+  const handleCheckForUpdates = async (): Promise<void> => {
+    const next = await window.api.checkForUpdates()
+    setUpdateState(next)
+  }
+
+  const handleDownloadUpdate = async (): Promise<void> => {
+    const next = await window.api.downloadUpdate()
+    setUpdateState(next)
+  }
+
+  const handleInstallUpdate = async (): Promise<void> => {
+    await window.api.installUpdate()
+  }
+
   const statusIndicator = getStatusIndicator(data, isInitialLoading)
   const updatedTime = formatUpdatedTime(data?.updatedAt ?? null)
   const warningMessages = [...(ipcError ? [ipcError] : []), ...(data?.errors ?? [])]
@@ -197,7 +229,6 @@ function App(): React.JSX.Element {
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#0b1120] text-slate-100">
       <aside className="flex w-60 shrink-0 flex-col border-r border-slate-800/90 bg-slate-900/70">
-        {/* Brand header */}
         <div className="flex items-center gap-3 border-b border-slate-800/80 px-5 py-5">
           <div className="h-10 w-1.5 shrink-0 rounded-full bg-gradient-to-b from-[#004D98] via-[#A50044] to-[#EDBB00]" />
           <div>
@@ -208,7 +239,6 @@ function App(): React.JSX.Element {
           </div>
         </div>
 
-        {/* Navigation */}
         <nav className="flex-1 space-y-1.5 p-3">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon
@@ -248,9 +278,8 @@ function App(): React.JSX.Element {
           })}
         </nav>
 
-        {/* Sidebar footer */}
-        <div className="space-y-2.5 border-t border-slate-800/80 p-4">
-          <div className="space-y-1 text-xs">
+        <div className="space-y-2.5 border-t border-slate-800/80 p-3.5">
+          <div className="space-y-1 px-0.5 text-xs">
             <div className="flex items-center gap-2 text-slate-300">
               <span className={`h-2 w-2 rounded-full ${statusIndicator.dotClass}`} />
               <span>{statusIndicator.label}</span>
@@ -269,6 +298,13 @@ function App(): React.JSX.Element {
             <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
             {isRefreshing ? 'Оновлення...' : 'Оновити дані'}
           </button>
+
+          <UpdateWidget
+            state={updateState}
+            onCheck={handleCheckForUpdates}
+            onDownload={handleDownloadUpdate}
+            onInstall={handleInstallUpdate}
+          />
         </div>
       </aside>
 

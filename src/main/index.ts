@@ -9,8 +9,15 @@ import { getDashboardData } from './services/footballService'
 import { startScheduler, stopScheduler, triggerSchedulerCheck } from './services/schedulerService'
 import { getSettings, updateSettings } from './services/settingsService'
 import { getTournamentsData } from './services/tournamentsService'
+import {
+  checkForUpdates,
+  downloadUpdate,
+  getUpdateState,
+  initUpdater,
+  quitAndInstallUpdate,
+  stopUpdater
+} from './services/updaterService'
 
-// Keep global references to prevent GC from removing the tray icon
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let isQuitting = false
@@ -112,7 +119,6 @@ function createWindow(): void {
     }
   })
 
-  // Explicitly assign native .ico on Windows so the taskbar uses multi-res icon entries
   if (process.platform === 'win32') {
     mainWindow.setIcon(windowIconPath)
   }
@@ -123,7 +129,6 @@ function createWindow(): void {
     }
   })
 
-  // Hide to tray instead of quitting when clicking the close button
   mainWindow.on('close', (event) => {
     if (!isQuitting) {
       event.preventDefault()
@@ -143,8 +148,17 @@ function createWindow(): void {
   }
 }
 
+function prepareForUpdateInstall(): void {
+  isQuitting = true
+  stopScheduler()
+  stopUpdater()
+  if (tray && !tray.isDestroyed()) {
+    tray.destroy()
+    tray = null
+  }
+}
+
 app.whenReady().then(() => {
-  // Required on Windows for toast notifications to bind to this app
   electronApp.setAppUserModelId('com.barcatray.app')
 
   app.on('browser-window-created', (_, window) => {
@@ -178,8 +192,17 @@ app.whenReady().then(() => {
     }
   )
 
+  ipcMain.handle('updater:get-state', () => getUpdateState())
+  ipcMain.handle('updater:check', () => checkForUpdates())
+  ipcMain.handle('updater:download', () => downloadUpdate())
+  ipcMain.handle('updater:install', () => {
+    quitAndInstallUpdate()
+  })
+
   createWindow()
   createTray()
+
+  initUpdater(() => mainWindow, prepareForUpdateInstall)
 
   startScheduler({
     onNotify: (title, body, targetTab) => {
@@ -204,6 +227,7 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   isQuitting = true
   stopScheduler()
+  stopUpdater()
 })
 
 app.on('window-all-closed', () => {

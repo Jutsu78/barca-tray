@@ -40,3 +40,7 @@ linux:
     - deb
   category: Utility
 npmRebuild: false
+publish:
+  provider: github
+  owner: Jutsu78
+  repo: barca-tray
